@@ -105,10 +105,15 @@ jobs:
           binutils-sparc64-linux-gnu \
           binutils-riscv64-linux-gnu \
           binutils-loongarch64-linux-gnu \
-          gcc-multilib \
           libc6-dbg \
           elfutils \
           patchelf
+
+    # gcc-multilib is the 32-bit x86 toolchain and doesn't exist on arm64
+    - name: Install x86-only dependencies
+      if: runner.arch == 'X64'
+      run: |
+        sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 gcc-multilib
 
     # Print diagnostics to help when Corefile doctests fail.
     - name: Testing Corefiles
