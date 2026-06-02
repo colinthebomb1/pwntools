@@ -1594,8 +1594,31 @@ from ctypes import *; libc = CDLL('libc.so.6'); print(libc.getenv(%r))
             else:
                 self.system(b'rm ' + sh_string(remote_tar)).wait()
             tar = tarfile.open(local_tar.name)
-            tar.extractall(local)
+            self._extractall(tar, local)
 
+    def _extractall(self, tar, path):
+        # The tarball is produced by an untrusted remote server
+        # Python 3.12+ has a 'data' filter which rejects unsafe members
+        if hasattr(tarfile, 'data_filter'):
+            tar.extractall(path, filter='data')
+            return
+
+        dest = os.path.realpath(path)
+
+        def is_safe_path(name):
+            target = os.path.realpath(os.path.join(dest, name))
+            return target == dest or target.startswith(dest + os.sep)
+
+        for member in tar.getmembers():
+            if not is_safe_path(member.name):
+                self.error('Refusing to extract %r outside of %r', member.name, path)
+
+            # On Python < 3.12, reject symlinks, hardlinks, devices, FIFOs, etc.
+            # Only regular files and directories are safe to pass to extractall().
+            if not (member.isfile() or member.isdir()):
+                self.error('Refusing to extract unsafe tar member %r', member.name)
+
+        tar.extractall(path)
 
     def upload_data(self, data, remote):
         """Uploads some data into a file on the remote server.
